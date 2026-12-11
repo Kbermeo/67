@@ -1,0 +1,464 @@
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Proyección al Fondo con Flores de Minecraft</title>
+    <audio id="background-audio" autoplay loop>
+        <source src="Bonito, Bonito ☀️ – Thiago Navarro Music Cafecito, Sonrisas y Cosas Bonitas(mp3j.cc).mp3">
+    </audio>
+    <style>
+        /* Reset general y bloqueo de scroll táctil */
+        * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        user-select: none;
+        -webkit-user-select: none;
+        }
+
+        html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background-color: #000000; /* Fondo negro puro */
+        touch-action: none; /* Evita desplazamiento de pantalla al mover el dedo */
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+
+        /* CAPA 1 (ATRÁS / FONDO): Canvas transparente con las flores de Minecraft */
+        #minecraft-flowers {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1; /* Al fondo, detrás de la imagen y el texto */
+        pointer-events: none;
+        image-rendering: pixelated; /* Mantiene los bordes pixel-art nítidos */
+        }
+
+        /* CAPA 2 (AL FRENTE / ENCIMA): Escenario que proyecta el texto y la imagen */
+        .projector-background {
+        position: fixed;
+        inset: 0;
+        z-index: 2; /* Por encima de las flores */
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        padding: 24px;
+        pointer-events: none;
+        }
+
+        /* Contenedor de texto editable encima de la imagen */
+        .top-text-box {
+        max-width: 88vw;
+        padding: 10px 22px;
+        text-align: center;
+        color: #ffffff;
+        font-size: clamp(1.2rem, 3.5vw, 2.1rem);
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9), 0 0 24px rgba(255, 255, 255, 0.35);
+        pointer-events: auto; /* Permite seleccionar o editar el texto si lo deseas */
+        outline: none;
+        }
+
+        .image-frame {
+        position: relative;
+        max-width: 88vw;
+        max-height: 72vh;
+        border-radius: 18px;
+        will-change: transform;
+        }
+
+        #projected-image {
+        display: block;
+        max-width: 100%;
+        max-height: 72vh;
+        border-radius: 18px;
+        object-fit: contain;
+        /* Resplandor para proyectar la imagen sobre el fondo negro con flores */
+        filter: brightness(0.96) contrast(1.04);
+        box-shadow:
+            0 0 40px rgba(255, 255, 255, 0.18),
+            0 0 95px rgba(100, 200, 255, 0.16);
+        }
+    </style>
+    </head>
+    <body>
+    <!-- Capa trasera (Fondo): Flores de Minecraft moviéndose por detrás -->
+    <canvas id="minecraft-flowers"></canvas>
+
+    <!-- Capa delantera: Texto arriba + Imagen proyectada (imagen.jpg) -->
+    <main class="projector-background">
+        <div class="top-text-box" id="top-text">
+        Hola 67Girl JUAS JUAS
+        </div>
+
+        <div class="image-frame" id="image-frame">
+            <img id="projected-image" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTF0ITZTYY9MUYtBVWrLBNZb52Sc6uVFRzlCz5rM3HVKq_JTc8gB137JS0&s=10" alt="Imagen proyectada al fondo" />
+        </div>
+    </main>
+
+    <script>
+        /**
+         * =========================================================================
+         * PROYECCIÓN AL FONDO CON FLORES DE MINECRAFT EN PRIMER PLANO
+         * =========================================================================
+         */
+        const canvas = document.getElementById('minecraft-flowers');
+        const ctx = canvas.getContext('2d');
+        const imageFrame = document.getElementById('image-frame');
+        const projectedImage = document.getElementById('projected-image');
+
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+
+        // Respaldo automático en caso de abrirse fuera de VS Code sin el archivo imagen.jpg local
+        projectedImage.onerror = function () {
+        const fallbackCanvas = document.createElement('canvas');
+        fallbackCanvas.width = 736;
+        fallbackCanvas.height = 490;
+        const fCtx = fallbackCanvas.getContext('2d');
+
+        // Cielo y pradera
+        fCtx.fillStyle = '#7ec8ff';
+        fCtx.fillRect(0, 0, 736, 310);
+        fCtx.fillStyle = '#68d645';
+        fCtx.fillRect(0, 290, 736, 200);
+
+        // Arcoíris
+        const colors = ['#ff5964', '#ff9f43', '#ffe659', '#5cd670', '#48dbfb', '#a569ff'];
+        colors.forEach((c, i) => {
+            fCtx.beginPath();
+            fCtx.strokeStyle = c;
+            fCtx.lineWidth = 18;
+            fCtx.arc(410, 440, 340 - i * 17, Math.PI, Math.PI * 2);
+            fCtx.stroke();
+        });
+
+        fCtx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        fCtx.fillRect(148, 210, 440, 68);
+        fCtx.fillStyle = '#ffffff';
+        fCtx.font = 'bold 18px sans-serif';
+        fCtx.textAlign = 'center';
+        fCtx.fillText('Coloca "imagen.jpg" junto a index.html en VS Code', 368, 250);
+
+        projectedImage.onerror = null;
+        projectedImage.src = fallbackCanvas.toDataURL('image/png');
+        };
+
+        // Estado del movimiento táctil / puntero (derecha-izquierda, arriba-abajo)
+        const motion = {
+        isTouching: false,
+        lastX: 0,
+        lastY: 0,
+        offsetX: 0,
+        offsetY: 0,
+        velX: 0,
+        velY: 0
+        };
+
+        // Matrices pixel-art (12x14) de flores de Minecraft
+        const FLOWER_SPRITES = [
+        // Amapola roja (Poppy)
+        [
+            '.....RR.....',
+            '...RRRRRR...',
+            '..RRRRRRRR..',
+            '.RRRROORRRR.',
+            '.RRRRRRRRRR.',
+            '..RRRRRRRR..',
+            '....RRRR....',
+            '.....GG.....',
+            '...LLGG.....',
+            '.....GGLL...',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....'
+        ],
+        // Diente de león amarillo (Dandelion)
+        [
+            '....YYYY....',
+            '..YYYYYYYY..',
+            '.YYYYOOYYYY.',
+            '.YYYYOOYYYY.',
+            '..YYYYYYYY..',
+            '....YYYY....',
+            '.....GG.....',
+            '.....GGLL...',
+            '...LLGG.....',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....'
+        ],
+        // Orquídea azul (Blue Orchid)
+        [
+            '..CC....CC..',
+            '.CBBCCCCBBC.',
+            '..BBBBBBBB..',
+            '.CBBWWWWBBC.',
+            '..BBBBBBBB..',
+            '...CCBBCC...',
+            '.....GG.....',
+            '...LLGG.....',
+            '.....GGLL...',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....'
+        ],
+        // Margarita blanca (Oxeye Daisy)
+        [
+            '....WWWW....',
+            '..WWWWWWWW..',
+            '.WWWYYYYWWW.',
+            '.WWWYYYYWWW.',
+            '..WWWWWWWW..',
+            '....WWWW....',
+            '.....GG.....',
+            '.....GGLL...',
+            '...LLGG.....',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....'
+        ],
+        // Tulipán rosa (Pink Tulip)
+        [
+            '..PP.PP.PP..',
+            '.PPPPPPPPPP.',
+            '.PPMMPPMMPP.',
+            '.PPPPPPPPPP.',
+            '..PPPPPPPP..',
+            '...MMMMMM...',
+            '.....GG.....',
+            '...LLGG.....',
+            '.....GGLL...',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....',
+            '.....GG.....'
+        ],
+        // Número 67 estilo pixel-art
+        [
+            '............',
+            '............',
+            '.SSSS..SSSS.',
+            'S.........S.',
+            'S........S..',
+            'SSSS....S...',
+            'S...S..S....',
+            'S...S..S....',
+            '.SSS...S....',
+            '............',
+            '............',
+            '............',
+            '............',
+            '............'
+        ]
+        ];
+
+        const PALETTE = {
+        G: '#3b7a2a',
+        L: '#5cb83c',
+        R: '#e02424',
+        Y: '#f7d51d',
+        O: '#d97706',
+        B: '#2589bd',
+        C: '#67d5f7',
+        W: '#ffffff',
+        P: '#f472b6',
+        M: '#db2777',
+        S: '#fde047'
+        };
+
+        // Pre-renderizar cada flor en un canvas pequeño para lograr máxima nitidez y fluidez
+        function buildFlowerTexture(sprite, pixelSize) {
+        const c = document.createElement('canvas');
+        const rows = sprite.length;
+        const cols = sprite[0].length;
+        c.width = cols * pixelSize;
+        c.height = rows * pixelSize;
+        const cCtx = c.getContext('2d');
+
+        for (let r = 0; r < rows; r++) {
+            for (let col = 0; col < cols; col++) {
+            const ch = sprite[r][col];
+            if (ch !== '.' && PALETTE[ch]) {
+                cCtx.fillStyle = PALETTE[ch];
+                cCtx.fillRect(col * pixelSize, r * pixelSize, pixelSize, pixelSize);
+            }
+            }
+        }
+        return c;
+        }
+
+        const textures = FLOWER_SPRITES.map((s) => buildFlowerTexture(s, 5));
+
+        // Crear flores en primer plano con distintas velocidades (parallax)
+        const flowers = [];
+        function initFlowers() {
+        flowers.length = 0;
+        const totalFlowers = Math.max(32, Math.min(60, Math.floor((width * height) / 18000)));
+
+        for (let i = 0; i < totalFlowers; i++) {
+            const depth = 0.5 + Math.random() * 1.1; // Capas cercanas por delante de la imagen
+            flowers.push({
+            x: Math.random() * (width + 200) - 100,
+            y: Math.random() * (height + 200) - 100,
+            depth: depth,
+            scale: 0.65 + depth * 0.65,
+            texture: textures[i % textures.length],
+            swayPhase: Math.random() * Math.PI * 2,
+            swaySpeed: 0.015 + Math.random() * 0.018,
+            alpha: 0.72 + Math.random() * 0.28
+            });
+        }
+        // Ordenar para que las flores más grandes pasen por encima de las más pequeñas
+        flowers.sort((a, b) => a.depth - b.depth);
+        }
+
+        // Control táctil con el dedo y ratón (mueve las flores de derecha a izquierda y arriba a abajo)
+        function onPointerStart(x, y) {
+        motion.isTouching = true;
+        motion.lastX = x;
+        motion.lastY = y;
+        }
+
+        function onPointerMove(x, y) {
+        if (!motion.isTouching) {
+            motion.isTouching = true;
+            motion.lastX = x;
+            motion.lastY = y;
+            return;
+        }
+
+        const deltaX = x - motion.lastX;
+        const deltaY = y - motion.lastY;
+
+        // Desplazamiento directo siguiendo el dedo (derecha/izquierda, arriba/abajo)
+        motion.offsetX += deltaX * 1.15;
+        motion.offsetY += deltaY * 1.15;
+
+        // Guardar velocidad para que continúen deslizándose suavemente al soltar el dedo
+        motion.velX = deltaX * 0.35;
+        motion.velY = deltaY * 0.35;
+
+        motion.lastX = x;
+        motion.lastY = y;
+        }
+
+        function onPointerEnd() {
+        motion.isTouching = false;
+        }
+
+        // Eventos Touch para celulares y tablets
+        window.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0) {
+            onPointerStart(e.touches[0].clientX, e.touches[0].clientY);
+        }
+        }, { passive: true });
+
+        window.addEventListener('touchmove', (e) => {
+        if (e.touches.length > 0) {
+            onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
+        }
+        }, { passive: true });
+
+        window.addEventListener('touchend', onPointerEnd, { passive: true });
+        window.addEventListener('touchcancel', onPointerEnd, { passive: true });
+
+        // Eventos Mouse para pruebas en computadora
+        window.addEventListener('mousedown', (e) => onPointerStart(e.clientX, e.clientY));
+        window.addEventListener('mousemove', (e) => onPointerMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', onPointerEnd);
+        window.addEventListener('mouseleave', onPointerEnd);
+
+        // Ajuste responsivo del canvas al redimensionar pantalla
+        function resizeCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        width = window.innerWidth || document.documentElement.clientWidth || rect.width;
+        height = window.innerHeight || document.documentElement.clientHeight || rect.height;
+
+        if (width <= 0 || height <= 0) {
+            requestAnimationFrame(resizeCanvas);
+            return;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        initFlowers();
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Bucle principal de animación
+        function animate() {
+        // Limpiar canvas transparente para que se vea la imagen del fondo
+        ctx.clearRect(0, 0, width, height);
+        ctx.imageSmoothingEnabled = false;
+
+        // Aplicar inercia suave cuando el usuario suelta el dedo
+        if (!motion.isTouching) {
+            motion.offsetX += motion.velX;
+            motion.offsetY += motion.velY;
+            motion.velX *= 0.92;
+            motion.velY *= 0.92;
+        }
+
+        const margin = 110;
+        const wrapW = width + margin * 2;
+        const wrapH = height + margin * 2;
+
+        for (let i = 0; i < flowers.length; i++) {
+            const f = flowers[i];
+            f.swayPhase += f.swaySpeed;
+
+            // Balanceo natural suave + desplazamiento controlado por el dedo
+            const swayX = Math.sin(f.swayPhase) * 5;
+            const swayY = Math.cos(f.swayPhase * 0.85) * 4;
+
+            let drawX = f.x + motion.offsetX * f.depth + swayX;
+            let drawY = f.y + motion.offsetY * f.depth + swayY;
+
+            // Envoltura infinita en los 4 bordes (izquierda, derecha, arriba, abajo)
+            drawX = ((((drawX + margin) % wrapW) + wrapW) % wrapW) - margin;
+            drawY = ((((drawY + margin) % wrapH) + wrapH) % wrapH) - margin;
+
+            const drawW = f.texture.width * f.scale;
+            const drawH = f.texture.height * f.scale;
+
+            ctx.save();
+            ctx.globalAlpha = f.alpha;
+            // Sombra suave detrás de cada flor para que destaque encima de la imagen
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+            ctx.shadowBlur = 10;
+            ctx.shadowOffsetY = 4;
+            ctx.drawImage(f.texture, Math.round(drawX), Math.round(drawY), drawW, drawH);
+            ctx.restore();
+        }
+
+        // Micro-desplazamiento opuesto en la imagen del fondo para acentuar la profundidad 3D
+        const bgShiftX = Math.max(-24, Math.min(24, -motion.velX * 1.4));
+        const bgShiftY = Math.max(-24, Math.min(24, -motion.velY * 1.4));
+        imageFrame.style.transform = `translate3d(${bgShiftX}px, ${bgShiftY}px, 0)`;
+
+        requestAnimationFrame(animate);
+        }
+
+        window.onload = function () {
+        resizeCanvas();
+        animate();
+        };
+    </script>
+    </body>
+    </html>
